@@ -1,0 +1,28 @@
+# ── secrets — never commit ──────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ── local data (scraped posts, your own account snapshots) ──
+web/data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# ── python ──────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# ── tooling / os ────────────────────────────────────────────
+.DS_Store
+.vercel
+.idea/
+.vscode/
+*.swp

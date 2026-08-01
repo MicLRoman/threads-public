@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Threads Lab</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .pinned-feedback {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 15px;
+    z-index: 100;
+    box-shadow: 0 -4px 12px rgba(0,0,0,0.3);
+  }
+  /* ── Bot stage line ── */
+  .stageline { display: flex; gap: 6px; margin: 14px 0; }
+  .stage { flex: 1; text-align: center; font-size: 11px; padding: 8px 4px; border-radius: 6px;
+           background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+           position: relative; transition: all .3s; }
+  .stage .stage-ico { font-size: 15px; display: block; margin-bottom: 3px; }
+  .stage.done { border-color: var(--accent); color: var(--text); }
+  .stage.active { border-color: var(--accent); background: rgba(0,200,150,.12); color: var(--text);
+                  font-weight: 600; box-shadow: 0 0 0 1px var(--accent); }
+  .stage.active .stage-ico { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+  /* ── Metrics row ── */
+  .bot-metrics { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .metric { background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+            padding: 6px 12px; min-width: 78px; }
+  .metric .m-val { font-size: 18px; font-weight: 700; color: var(--accent); }
+  .metric .m-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  /* ── Sources in explanation ── */
+  .src-list { margin: 6px 0 0 0; padding: 0; list-style: none; }
+  .src-item { font-size: 12px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .src-item a { color: var(--accent); text-decoration: none; }
+  .src-item a:hover { text-decoration: underline; }
+  .src-stat { color: var(--muted); font-size: 11px; }
+  .exp-point { margin-bottom: 12px; }
+  .exp-point b { display: block; margin-bottom: 3px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">🧬</div>
+    <div>
+      <div class="brand-title">Threads Lab</div>
+      <div class="brand-sub"><span class="js-brand">Threads Lab</span> · @<span class="js-handle">your_handle</span></div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span id="ai-badge" class="badge muted">ai: loading...</span>
+    <span id="bd-badge" class="badge muted">scraper: loading...</span>
+    <button class="btn-ghost" onclick="refreshAccount()">↻ refresh account</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab" data-tab="dashboard">📊 Dashboard</button>
+  <button class="tab" data-tab="viral">🔥 Viral Feed</button>
+  <button class="tab active" data-tab="generate">✍️ Generate</button>
+  <button class="tab" data-tab="my">📈 My Posts</button>
+  <button class="tab" data-tab="insights">🎙️ Voice</button>
+  <button class="tab" data-tab="kb">📚 База знаний</button>
+</nav>
+
+<main class="container">
+
+  <!-- ── DASHBOARD ─────────────────────────────────────── -->
+  <section id="tab-dashboard" class="tab-panel">
+    <h2>Today at a glance</h2>
+    <div class="stats-grid" id="stats-grid">
+      <div class="stat-card"><div class="stat-label">Loading…</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Format performance (RL leaderboard)</h3>
+        <span class="muted">higher score = the model will pick it more often</span>
+      </div>
+      <table id="format-table" class="data-table">
+        <thead>
+          <tr><th>Format</th><th>Posts</th><th>Avg score</th><th>Avg views</th><th>Avg replies</th><th>Clicks</th><th>Signups</th></tr>
+        </thead>
+        <tbody><tr><td colspan="7" class="muted">No data yet. Generate posts and submit stats to populate.</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>How this works</h3>
+      <ol class="steps-list">
+        <li><strong>Scrape viral threads</strong> → go to "Viral Feed" tab, paste URLs or keywords. The system finds posts with high replies (Threads loves arguments) that sell something.</li>
+        <li><strong>Analyze the funnel</strong> → each viral post gets parsed for hook, format, trigger, and what it's selling.</li>
+        <li><strong>Generate 5 posts</strong> → "Generate" tab. Uses the viral patterns + what's been working for you.</li>
+        <li><strong>Post to @<span class="js-handle">your_handle</span></strong> → copy each card, paste to Threads.</li>
+        <li><strong>Submit stats next day</strong> → "My Posts" tab. The model learns and picks better formats tomorrow.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ── VIRAL FEED ────────────────────────────────────── -->
+  <section id="tab-viral" class="tab-panel">
+
+    <div class="card">
+      <div class="card-header">
+        <h3>🌱 Auto-discovery keywords</h3>
+        <span class="muted">cron daily 06:00 UTC + the big button below to run them now</span>
+      </div>
+      <div class="inline-form" style="margin-bottom: 10px;">
+        <input id="new-keyword" placeholder="e.g. how I got first 1000 users" />
+        <button class="btn" onclick="addKeyword()">+ add</button>
+      </div>
+      <div id="keywords-list" class="muted" style="margin: 8px 0;">loading…</div>
+
+      <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
+        <div class="inline-form">
+          <button class="btn-big" onclick="discoverNow()" id="discover-btn">🚀 Discover viral posts NOW</button>
+          <span class="muted" id="discover-status"></span>
+        </div>
+        <p class="muted" style="margin: 8px 0 0 0; font-size: 11px;">
+          Runs every active keyword through the scraper. Needs Web Unlocker for keyword search (without it, you'll get a status message explaining what to do).
+        </p>
+      </div>
+    </div>
+
+    <div class="row-actions">
+      <div class="action-group">
+        <h3>Add by URL</h3>
+        <div class="inline-form">
+          <input id="scrape-url" placeholder="https://www.threads.com/@user/post/CXyZ..." />
+          <button class="btn" onclick="scrapeUrl()">scrape</button>
+        </div>
+      </div>
+      <div class="action-group">
+        <h3>Search by keyword now</h3>
+        <div class="inline-form">
+          <input id="scrape-keyword" placeholder="e.g. how I got first 1000 users" />
+          <button class="btn" onclick="scrapeKeyword()">discover</button>
+        </div>
+      </div>
+      <div class="action-group">
+        <h3>Paste manually</h3>
+        <button class="btn" onclick="openManualModal()">+ add viral post</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Viral feed</h3>
+        <div>
+          <label><input type="checkbox" id="only-selling" onchange="loadViral()"> only posts that sell</label>
+          <button class="btn-ghost" onclick="loadViral()">↻ reload</button>
+        </div>
+      </div>
+      <div id="viral-list" class="post-list"></div>
+    </div>
+  </section>
+
+  <!-- ── GENERATE ──────────────────────────────────────── -->
+  <section id="tab-generate" class="tab-panel active">
+
+    <div class="card">
+      <div class="card-header">
+        <h3>✏️ Polish my draft</h3>
+        <span class="muted">paste your raw idea — AI rewrites it in your voice with viral patterns</span>
+      </div>
+      <textarea id="refine-draft" rows="4" placeholder="paste a rough idea, an experience you had, or a half-formed post... e.g. 'went to dinner last night with 4 strangers, met someone building an AI app, talked for 3 hours, no one mentioned linkedin'"></textarea>
+      <div class="inline-form" style="margin-top: 10px;">
+        <select id="refine-format" style="flex: 0 0 180px;">
+          <option value="">auto-pick format</option>
+          <option value="contrarian">contrarian</option>
+          <option value="specific_story">specific story</option>
+          <option value="founder_confession">founder confession</option>
+          <option value="observation_list">observation list</option>
+          <option value="comment_bait">comment bait</option>
+          <option value="soft_cta">soft CTA → coconect.io</option>
+          <option value="hot_take_data">hot take + data</option>
+        </select>
+        <input id="refine-instructions" placeholder="optional: any extra direction (e.g. 'make it punchier')" />
+        <button class="btn" onclick="refineDraft(3)">✨ polish (3 variants)</button>
+      </div>
+      <div id="refine-status" class="muted" style="margin-top: 8px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>🤖 Autonomous Bot Workflow</h3>
+        <div>
+          <button class="btn-ghost" onclick="startBot()" id="start-bot-btn">▶️ Wake Up Bot</button>
+        </div>
+      </div>
+      <p class="muted">The bot autonomously researches, thinks, and generates posts. It learns from your feedback and analytics.</p>
+      
+      <!-- Bot Status Line -->
+      <div style="margin: 15px 0; padding: 12px; border-radius: 6px; background: rgba(0, 200, 150, 0.1); border-left: 3px solid var(--accent);">
+        <strong>Status:</strong> <span id="bot-status-badge" class="badge">SLEEPING</span>
+        <span id="bot-status-msg" style="margin-left: 10px; font-weight: 500;">Click 'Wake Up Bot' to start the daily flow.</span>
+      </div>
+
+      <!-- Stage line: which phase the bot is in -->
+      <div class="stageline" id="bot-stageline">
+        <div class="stage" data-stage="SLEEPING"><span class="stage-ico">😴</span>Sleeping</div>
+        <div class="stage" data-stage="RESEARCHING"><span class="stage-ico">🔬</span>Researching</div>
+        <div class="stage" data-stage="THINKING"><span class="stage-ico">🧠</span>Thinking</div>
+        <div class="stage" data-stage="READY"><span class="stage-ico">✅</span>Ready</div>
+      </div>
+
+      <!-- Live numbers -->
+      <div class="bot-metrics" id="bot-metrics"></div>
+
+      <div id="bot-error-msg" class="muted" style="color: var(--danger); margin-bottom: 10px;"></div>
+    </div>
+
+    <div id="generated-list" class="post-list" style="margin-bottom: 100px;">
+      <!-- 5 Slots will be rendered here -->
+      <div class="card muted text-center">No posts generated yet. Wake up the bot.</div>
+    </div>
+    
+    <!-- Pinned Feedback Field -->
+    <div class="pinned-feedback">
+      <div style="max-width: 800px; margin: 0 auto; display: flex; gap: 10px;">
+        <input type="text" id="bot-feedback-input" placeholder="Give feedback to the bot to refine the posts (e.g. 'Make the 2nd one punchier')" style="flex: 1;" disabled>
+        <button id="bot-feedback-btn" class="btn" onclick="submitBotFeedback()" disabled>Send Feedback</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── MY POSTS ──────────────────────────────────────── -->
+  <section id="tab-my" class="tab-panel">
+
+    <div class="card">
+      <div class="card-header">
+        <h3>📌 Pinned profile: <a class="js-handle-link" href="https://www.threads.com/@your_handle" target="_blank" style="color: var(--accent);">@<span class="js-handle">your_handle</span></a></h3>
+        <span class="muted">scraped + studied for RL learning</span>
+      </div>
+      <p class="muted" style="margin: 8px 0 14px 0;">
+        One click pulls every visible post (text + views + likes + replies + reposts), saves them as your posts, and feeds the RL loop. Run this whenever you've posted new stuff on Threads.
+      </p>
+      <div class="inline-form">
+        <button class="btn-big" onclick="syncProfile()">🔄 Sync all my posts now</button>
+        <button class="btn-ghost" onclick="toggleManualImport()">+ paste single URL</button>
+      </div>
+      <div id="sync-status" class="muted" style="margin-top: 10px;"></div>
+
+      <div id="manual-import" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
+        <textarea id="import-urls" rows="4" placeholder="paste post URLs, one per line..."></textarea>
+        <div class="inline-form" style="margin-top: 8px;">
+          <button class="btn" onclick="importMyBulk()">import these</button>
+          <button class="btn-ghost" onclick="importMyOne()">scrape one</button>
+          <span class="muted" id="import-status"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>My posts (latest 50)</h3>
+        <div>
+          <label><input type="checkbox" id="only-posted" onchange="loadMyPosts()"> only posted</label>
+          <button class="btn-ghost" onclick="loadMyPosts()">↻ reload</button>
+        </div>
+      </div>
+      <div id="my-list" class="post-list"></div>
+    </div>
+  </section>
+
+  <!-- ── INSIGHTS ──────────────────────────────────────── -->
+  <section id="tab-insights" class="tab-panel">
+
+    <div class="card">
+      <div class="card-header">
+        <h3>🎙️ Voice profile</h3>
+        <div>
+          <button class="btn" onclick="learnVoice()">🧠 Re-learn from my posts + feedback</button>
+        </div>
+      </div>
+      <p class="muted">
+        Hard rules the generator MUST follow. Built from analyzing your @<span class="js-handle">your_handle</span> posts +
+        the feedback you give on each generated post. This is what makes the AI sound like YOU, not like AI.
+      </p>
+      <div class="inline-form" style="margin: 10px 0;">
+        <input id="new-voice-rule" placeholder='e.g. "Always start with lowercase, never capitalize first word"' />
+        <button class="btn-ghost" onclick="addVoiceRule()">+ add rule manually</button>
+      </div>
+      <div id="voice-list"></div>
+    </div>
+
+  </section>
+
+  <!-- ── KNOWLEDGE BASE ─────────────────────────────────── -->
+  <section id="tab-kb" class="tab-panel">
+    <div class="card">
+      <div class="card-header">
+        <h3>📚 База знаний (Knowledge Base)</h3>
+      </div>
+      <p class="muted">After you submit stats and click "extract insights" on a post, the model writes durable learnings here. These feed back into every future generation.</p>
+      <div id="insights-list"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ── MANUAL ADD MODAL ───────────────────────────────── -->
+<div id="manual-modal" class="modal hidden">
+  <div class="modal-card">
+    <h3>Add a viral post manually</h3>
+    <textarea id="m-text" placeholder="Paste the full text of the viral Threads post..." rows="7"></textarea>
+    <div class="inline-form">
+      <input id="m-author" placeholder="@author (optional)">
+      <input id="m-url" placeholder="source URL (optional)">
+    </div>
+    <div class="inline-form">
+      <input id="m-views" type="number" placeholder="views">
+      <input id="m-likes" type="number" placeholder="likes">
+      <input id="m-replies" type="number" placeholder="replies">
+      <input id="m-reposts" type="number" placeholder="reposts">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeManualModal()">cancel</button>
+      <button class="btn" onclick="submitManual()">add</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── FEEDBACK MODAL ─────────────────────────────────── -->
+<div id="feedback-modal" class="modal hidden">
+  <div class="modal-card">
+    <h3>What's wrong with post #<span id="fb-pid"></span>?</h3>
+    <p class="muted">Be specific. "Too corporate." "Hook is weak." "Don't talk about dinners." The system learns from this — every future post will follow the rule.</p>
+    <textarea id="fb-text" rows="4" placeholder="e.g. too corporate, sounds like a brand. I'd never say 'leverage'. shorter sentences."></textarea>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeFeedbackModal()">cancel</button>
+      <button class="btn-ghost" onclick="submitFeedbackOnly()">💾 save feedback only</button>
+      <button class="btn" onclick="submitFeedbackAndRegenerate()">🔄 save & regenerate this post</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── STATS MODAL ─────────────────────────────────────── -->
+<div id="stats-modal" class="modal hidden">
+  <div class="modal-card">
+    <h3>Submit stats for post #<span id="s-pid"></span></h3>
+    <div class="inline-form">
+      <input id="s-views" type="number" placeholder="views">
+      <input id="s-likes" type="number" placeholder="likes">
+    </div>
+    <div class="inline-form">
+      <input id="s-replies" type="number" placeholder="replies">
+      <input id="s-reposts" type="number" placeholder="reposts">
+    </div>
+    <div class="inline-form">
+      <input id="s-clicks" type="number" placeholder="clicks to coconect.io">
+      <input id="s-signups" type="number" placeholder="signups">
+    </div>
+    <textarea id="s-notes" placeholder="notes (optional)" rows="2"></textarea>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeStatsModal()">cancel</button>
+      <button class="btn" onclick="submitStats()">save & learn</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── SCHEDULE MODAL ────────────────────────────────────── -->
+<div id="schedule-modal" class="modal hidden">
+  <div class="modal-card">
+    <h3>Schedule post #<span id="sch-pid"></span></h3>
+    <p class="muted">Choose when the bot should automatically publish this post.</p>
+    <div style="margin-top: 15px;">
+      <input type="datetime-local" id="sch-time" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text);">
+    </div>
+    <div class="modal-actions" style="margin-top: 20px;">
+      <button class="btn-ghost" onclick="closeScheduleModal()">Cancel</button>
+      <button class="btn" onclick="submitSchedule()">🗓️ Schedule</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<!-- ── FULLSCREEN POST MODAL ─────────────────────────────── -->
+<div id="expand-modal" class="modal hidden">
+  <div class="modal-card" style="max-width: 800px; max-height: 90vh; overflow-y: auto;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px;">
+      <h2>🔍 Post Details & AI Analysis</h2>
+      <button class="btn-ghost" onclick="closeExpandModal()" style="font-size: 20px; padding: 0 10px;">×</button>
+    </div>
+    
+    <div style="background: var(--bg); padding: 20px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 20px;">
+      <div id="expand-post-content" style="white-space: pre-wrap; font-size: 16px; line-height: 1.6;"></div>
+    </div>
+    
+    <h3>🧠 AI Logic</h3>
+    <div id="expand-explanation" style="font-size: 14px; line-height: 1.5; color: var(--text);"></div>
+    
+    <div class="modal-actions" style="margin-top: 20px;">
+      <button class="btn-ghost" onclick="closeExpandModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

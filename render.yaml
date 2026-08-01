@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: coconect-threads
+    runtime: python
+    rootDir: web
+    plan: free               # change to "starter" ($7/mo) if you want no sleeping
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn server:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 --preload
+    healthCheckPath: /
+    autoDeploy: true
+    disk:
+      name: coconect-data
+      mountPath: /var/data
+      sizeGB: 1            # $0.25/GB/mo on free, $1/mo for the disk on starter. Skip this block entirely to use ephemeral SQLite.
+    envVars:
+      # `sync: false` = you set the value in the Render dashboard, NOT in this file.
+      - key: DB_DIR
+        value: /var/data
+      - key: PYTHON_VERSION
+        value: "3.11.7"
+      - key: MY_HANDLE
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: THREADS_SESSIONID
+        sync: false
+      - key: THREADS_DOC_ID_PROFILE
+        sync: false
+      - key: THREADS_DOC_ID_FEED
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: BRIGHTDATA_PROXY_HOST
+        sync: false
+      - key: BRIGHTDATA_PROXY_USER
+        sync: false
+      - key: BRIGHTDATA_PROXY_PASS
+        sync: false
